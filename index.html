@@ -1,0 +1,119 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Dinners Anime</title>
+<style>
+:root{--bg:#0b1622;--panel:#122235;--blue:#5cc8ff;--text:#eef6ff;--dim:#8ba3bd;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px -apple-system,sans-serif}
+header{position:fixed;inset:0 0 auto;height:64px;display:flex;align-items:center;gap:24px;padding:0 24px 0 90px;background:var(--panel);border-bottom:2px solid var(--blue);-webkit-app-region:drag;z-index:2}
+header>*{-webkit-app-region:no-drag}h1{font:900 italic 24px "Avenir Next",sans-serif;color:var(--blue);margin:0;cursor:pointer}
+input,select{background:var(--bg);color:var(--text);border:1px solid #2a4260;padding:9px 12px;font:inherit}
+#search{flex:1;max-width:460px}button{background:var(--blue);color:#05121f;border:0;padding:9px 16px;font:600 13px inherit;font-family:inherit;cursor:pointer}
+button.ghost{background:none;color:var(--text);border:1px solid #2a4260}
+nav{position:fixed;top:64px;bottom:0;width:200px;padding:16px 10px;overflow:auto}
+nav a{display:flex;justify-content:space-between;padding:9px 12px;color:var(--dim);cursor:pointer}nav a.on{color:var(--blue);border-left:3px solid var(--blue);background:var(--panel)}
+nav h3{margin:22px 12px 6px;font-size:13px}main{margin:64px 0 0 200px;padding:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:22px}
+.card{cursor:pointer}.poster{aspect-ratio:2/3;background:var(--panel) center/cover;display:flex;align-items:end;padding:10px;font-weight:700}
+.card:hover .poster{outline:3px solid var(--blue)}.card small{color:var(--dim)}
+.hero{display:flex;gap:28px;margin-bottom:28px}.hero .poster{width:220px;flex:none}.hero h2{font-size:34px;margin:0 0 8px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.ep{background:var(--panel);padding:10px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+.ep input.t{flex:1}.ep input.n{width:70px}progress{width:90px;accent-color:var(--blue)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--blue);width:440px;padding:24px}dialog::backdrop{background:#000a}
+dialog label{display:block;margin:12px 0 4px;color:var(--dim)}dialog input:not([type=checkbox]),dialog select{width:100%}
+#profiles,#player,#busy{position:fixed;inset:0;background:var(--bg);z-index:5;display:none;place-content:center;text-align:center}
+#profiles .row{justify-content:center;gap:30px}.av{width:130px;height:130px;background:var(--blue) center/cover;cursor:pointer;margin-bottom:8px}
+#player{background:#000;place-content:stretch;grid-template-rows:auto 1fr;grid-template-columns:100%}#player video{width:100%;height:100%;min-height:0}
+#player .row{padding:36px 20px 10px}#player .stage{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}#player .panel{background:var(--panel);padding:14px 20px}.panel .row{padding:5px 0!important;justify-content:center}.panel input[type=range]{width:60%}
+#busy{background:#0b1622ee;z-index:9;font-size:18px}
+</style>
+<header><h1 id="logo"></h1><input id="search" placeholder="Suche nach Titel oder Folge"><span style="flex:1"></span><button id="add">Neu hinzufügen</button><button class="ghost" id="me"></button></header>
+<nav></nav><main></main><div id="profiles"></div><div id="player"></div><div id="busy"></div><dialog></dialog>
+<script>
+const $=s=>document.querySelector(s), uid=()=>crypto.randomUUID();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let db,base,folder,me,view='home',open=null;
+const url=p=>base+p.split('/').map(encodeURIComponent).join('/');
+const bg=p=>p?`style="background-image:url('${url(p)}')"`:'';
+const save=()=>api.save(db), busy=t=>{$('#busy').textContent=t;$('#busy').style.display=t?'grid':'none'};
+api.progress(busy);
+async function start(){const r=await api.load();base=r.base;folder=r.folder;db=r.db||{name:'Dinners Anime',genres:['Action','Comedy','Romance','Fantasy'],shows:[],profiles:[]};chooser()}
+function ask(title,html,ok){const d=$('dialog');d.innerHTML=`<h2>${title}</h2>${html}<p class="row"><button id="ok">Speichern</button><button class="ghost" id="no">Abbrechen</button></p>`;d.showModal();$('#no').onclick=()=>d.close();$('#ok').onclick=async()=>{if(await ok()!==false)d.close()}}
+function chooser(){const p=$('#profiles');p.style.display='grid';p.innerHTML=`<h2>Wer schaut gerade?</h2><div class="row">${db.profiles.map(x=>`<div><div class="av" data-p="${x.id}" ${bg(x.image)}></div>${esc(x.name)}<br><button class="ghost" data-e="${x.id}">Bearbeiten</button></div>`).join('')}<button id="np">Profil anlegen</button></div>`;
+ p.onclick=e=>{const{p:a,e:b}=e.target.dataset;if(a){me=db.profiles.find(x=>x.id===a);p.style.display='none';view='home';open=null;render()}if(b)profile(db.profiles.find(x=>x.id===b));if(e.target.id==='np')profile()}}
+function profile(x){let img=x?.image;ask(x?'Profil bearbeiten':'Neues Profil',`<label>Name</label><input id="pn" value="${esc(x?.name||'')}"><p><button class="ghost" id="pi">Profilbild wählen</button></p>${x?'<button class="ghost" id="pd">Profil löschen</button>':''}`,async()=>{const name=$('#pn').value.trim();if(!name)return false;if(x)Object.assign(x,{name,image:img});else db.profiles.push({id:uid(),name,image:img,progress:{}});await save();chooser()});
+ $('#pi').onclick=async()=>img=await api.image()||img;if(x)$('#pd').onclick=async()=>{if(confirm('Profil wirklich löschen?')){db.profiles=db.profiles.filter(y=>y!==x);await save();$('dialog').close();chooser()}}}
+const card=s=>`<div class="card" data-s="${s.id}"><div class="poster" ${bg(s.image)}>${s.image?'':esc(s.title)}</div><p>${esc(s.title)}<br><small>${s.type==='Film'?'Film':s.episodes.length+' Folgen'}</small></p></div>`;
+const grid=(l,empty)=>l.length?`<div class="grid">${l.map(card).join('')}</div>`:`<p>${empty}</p>`;
+const seen=(e)=>me.progress[e.id];
+function render(){$('#logo').textContent=db.name;$('#me').textContent=me.name;
+ const item=(v,t,x='')=>`<a data-v="${esc(v)}" class="${view===v&&!open?'on':''}">${esc(t)}${x}</a>`;
+ $('nav').innerHTML=item('home','Start')+item('all','Alles')+item('Serie','Serien')+item('Film','Filme')+'<h3>Genres</h3>'+db.genres.map(g=>item('g:'+g,g,`<span data-dg="${esc(g)}">×</span>`)).join('')+'<a id="ng">+ Genre hinzufügen</a><h3>Einstellungen</h3><a id="ren">App umbenennen</a><a id="fold">Speicherort ändern</a>';
+ const s=db.shows.find(s=>s.id===open), q=$('#search').value.toLowerCase(), m=$('main');
+ if(q){m.innerHTML='<h2>Suchergebnisse</h2>'+grid(db.shows.filter(s=>[s.title,...s.episodes.map(e=>e.title)].join(' ').toLowerCase().includes(q)),'Nichts gefunden.');return}
+ if(s){s.episodes.sort((a,b)=>a.number-b.number);const next=s.episodes.find(e=>!seen(e)?.done);
+  m.innerHTML=`<div class="hero"><div class="poster" ${bg(s.image)}></div><div><h2>${esc(s.title)}</h2><p>${s.genres.map(esc).join(', ')}</p><div class="row">${s.episodes.length?`<button data-play="${(next||s.episodes[0]).id}">Abspielen</button>`:''}<button class="ghost" id="more">Folgen hinzufügen</button><button class="ghost" id="edit">Bearbeiten</button><button class="ghost" id="del">Löschen</button></div></div></div>`+
+  s.episodes.map(e=>{const p=seen(e);return `<div class="ep" data-id="${e.id}"><input class="n" type="number" value="${e.number}" title="Folgennummer"><input class="t" value="${esc(e.title)}" title="${esc(e.original)}"><progress value="${p?(p.done?1:p.time/p.length||0):0}"></progress><button class="ghost" data-dub="${e.id}">Dubs (${(e.dubs||[]).length})</button><button data-play="${e.id}">Abspielen</button><button class="ghost" data-x="${e.id}">Entfernen</button></div>`}).join('');return}
+ if(view==='home'){const cont=db.shows.filter(s=>s.episodes.some(seen)).sort((a,b)=>last(b)-last(a));m.innerHTML=(cont.length?'<h2>Weiterschauen</h2>'+grid(cont):'')+'<h2>Neu hinzugefügt</h2>'+grid([...db.shows].reverse(),'Noch leer. Klick auf „Neu hinzufügen“ und wähle eine RAR, ZIP oder Videodatei.');return}
+ const list=db.shows.filter(s=>view==='all'||s.type===view||s.genres.includes(view.slice(2)));m.innerHTML=`<h2>${esc(view==='all'?'Alles':view.replace('g:',''))}</h2>`+grid(list,'Hier ist noch nichts.')}
+const files=e=>[e.file,...e.subs.map(x=>x.file),...(e.dubs||[]).map(x=>x.file)];
+function sync(v,a,dub){const t=setInterval(()=>{const d=dub();v.muted=false;if(!d){a.pause();v.volume=1;return}
+  if(a.dataset.id!==d.id){a.dataset.id=d.id;a.src=url(d.file)}
+  v.volume=+($('#orig')?.value||0);const at=v.currentTime-d.offset;a.playbackRate=v.playbackRate;
+  if(v.paused||v.seeking||at<0||at>=a.duration){a.pause();return}
+  if(Math.abs(a.currentTime-at)>.15)a.currentTime=at;if(a.paused)a.play().catch(()=>{})},100);
+ return()=>{clearInterval(t);a.pause()}}
+function dubs(s,e,sel){e.dubs=e.dubs||[];const P=$('#player');let cur=e.dubs.find(d=>d.id===sel)||e.dubs[0],stop=()=>{};P.style.display='grid';
+ P.innerHTML=`<div class="row"><button id="back">Fertig</button><b>Dubs für ${esc(e.title)}</b><select id="ds">${e.dubs.map(d=>`<option value="${d.id}" ${d===cur?'selected':''}>${esc(d.name)}</option>`).join('')}</select><button id="da">Audio hinzufügen (MP3/WAV)</button></div><div class="stage"><video controls src="${url(e.file)}"></video><div class="panel">${cur?`<div class="row">Name <input id="dn" value="${esc(cur.name)}"><button class="ghost" id="dd">Dub löschen</button></div>
+ <div class="row">Früher <input type="range" id="dr" min="-60" max="60" step="0.05"> Später</div><div class="row">${[-1,-.1,-.05].map(x=>`<button class="ghost" data-n="${x}">${x} s</button>`).join('')}<input type="number" id="do" step="0.05" style="width:100px"> Sekunden ${[.05,.1,1].map(x=>`<button class="ghost" data-n="${x}">+${x} s</button>`).join('')}</div>
+ <div class="row">Originalton zum Vergleichen <input type="range" id="orig" min="0" max="1" step="0.05" value="0" style="width:200px"></div>`:'<p>Füge eine Audiodatei hinzu. Danach kannst du sie hier zum Video verschieben.</p>'}</div></div><audio></audio>`;
+ const v=P.querySelector('video');stop=sync(v,P.querySelector('audio'),()=>cur);
+ const leave=async()=>{stop();v.pause();await save()};
+ $('#back').onclick=async()=>{await leave();P.style.display='none';P.innerHTML='';render()};
+ $('#da').onclick=async()=>{await leave();const n=await api.audio(s.id);busy('');e.dubs.push(...n);await save();dubs(s,e,n[0]?.id||cur?.id)};
+ $('#ds').onchange=async ev=>{await leave();dubs(s,e,ev.target.value)};
+ if(!cur)return;
+ const set=x=>{cur.offset=Math.round((+x||0)*100)/100;$('#dr').value=$('#do').value=cur.offset;save()};set(cur.offset);
+ $('#dr').oninput=ev=>set(ev.target.value);$('#do').onchange=ev=>set(ev.target.value);
+ P.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>set(cur.offset+ +b.dataset.n));
+ $('#dn').onchange=ev=>{cur.name=ev.target.value.trim()||cur.name;$('#ds').selectedOptions[0].textContent=cur.name;save()};
+ $('#dd').onclick=async()=>{if(!confirm('Diesen Dub löschen?'))return;await leave();await api.remove([cur.file]);e.dubs=e.dubs.filter(d=>d!==cur);await save();dubs(s,e)}}
+const last=s=>Math.max(0,...s.episodes.map(e=>seen(e)?.at||0));
+function showForm(s){let img=s?.image,files=[];
+ ask(s?'Bearbeiten':'Neu hinzufügen',`<label>Titel</label><input id="st" value="${esc(s?.title||'')}"><label>Art</label><select id="sk"><option>Serie</option><option ${s?.type==='Film'?'selected':''}>Film</option></select><label>Genres</label><div class="row">${db.genres.map(g=>`<span><input type="checkbox" class="gc" value="${esc(g)}" ${s?.genres.includes(g)?'checked':''}> ${esc(g)}</span>`).join('')}</div><p class="row"><button class="ghost" id="si">Hochkant-Bild wählen</button>${s?'':'<button class="ghost" id="sf">Dateien wählen</button><span id="sn"></span>'}</p>${s?'':'<label>RAR-Passwort (falls nötig)</label><input id="pw">'}`,async()=>{const title=$('#st').value.trim();if(!title){alert('Bitte gib einen Titel ein.');return false}
+  const data={title,type:$('#sk').value,image:img,genres:[...document.querySelectorAll('.gc:checked')].map(c=>c.value)},pw=$('#pw')?.value;
+  if(s)Object.assign(s,data);else{s={id:uid(),...data,episodes:[]};db.shows.push(s);open=s.id}
+  $('dialog').close();await save();if(files.length)await add(s,files,pw);render()});
+ $('#si').onclick=async()=>img=await api.image()||img;if($('#sf'))$('#sf').onclick=async()=>{files=await api.pick();$('#sn').textContent=files.length+' gewählt'}}
+async function add(s,files,pw){busy('Starte Import …');try{const r=await api.import(files,s.id,pw);s.episodes.push(...r.episodes);await save();if(r.errors.length)alert('Nicht importiert:\n'+r.errors.join('\n'))}finally{busy('');render()}}
+function play(s,e){const P=$('#player');P.style.display='grid';
+ P.innerHTML=`<div class="row"><button id="back">Zurück</button><b>${esc(s.title)}: ${esc(e.title)}</b><select id="sub"><option value="-1">Untertitel aus</option>${e.subs.map((t,i)=>`<option value="${i}">Untertitel ${esc(t.lang)} ${i+1}</option>`).join('')}</select><select id="au"><option value="">Originalton</option>${(e.dubs||[]).map(d=>`<option value="${d.id}" ${me.dub===d.name?'selected':''}>${esc(d.name)}</option>`).join('')}</select><button class="ghost" id="nx">Nächste Folge</button><button class="ghost" id="fix">Kein Bild? Umwandeln</button></div><video controls autoplay src="${url(e.file)}">${e.subs.map(t=>`<track kind="subtitles" src="${url(t.file)}">`).join('')}</video><audio></audio>`;
+ const v=P.querySelector('video');let saved=0;
+ const chosen=()=>(e.dubs||[]).find(d=>d.id===$('#au')?.value), stop=sync(v,P.querySelector('audio'),chosen);
+ $('#au').onchange=()=>{me.dub=chosen()?.name||'';save()};
+ const keep=()=>{if(!v.duration)return;me.progress[e.id]={time:v.currentTime,length:v.duration,done:v.currentTime/v.duration>.9,at:Date.now()};save()};
+ const close=()=>{stop();keep();v.pause();P.style.display='none';P.innerHTML='';render()};
+ const next=()=>{const n=s.episodes[s.episodes.indexOf(e)+1];close();if(n)play(s,n)};
+ v.onloadedmetadata=()=>{const p=seen(e);if(p&&!p.done)v.currentTime=p.time;const g=e.subs.findIndex(t=>/ger|deu/.test(t.lang));$('#sub').value=g<0&&e.subs.length?0:g;$('#sub').onchange()};
+ $('#sub').onchange=()=>[...v.textTracks].forEach((t,i)=>t.mode=i==$('#sub').value?'showing':'disabled');
+ v.ontimeupdate=()=>{if(Date.now()-saved>5000){saved=Date.now();keep()}};v.onpause=keep;v.onended=next;
+ $('#back').onclick=close;$('#nx').onclick=next;
+ $('#fix').onclick=async()=>{close();const f=await api.convert(e.file);busy('');if(f){e.file=f;await save();play(s,e)}else alert('Umwandeln hat nicht geklappt.')}}
+document.addEventListener('click',async ev=>{const t=ev.target,d=t.dataset,c=t.closest('[data-s]'),s=db?.shows.find(s=>s.id===open);
+ if(d.dg!==undefined){if(confirm(`Genre „${d.dg}“ löschen?`)){db.genres=db.genres.filter(g=>g!==d.dg);db.shows.forEach(s=>s.genres=s.genres.filter(g=>g!==d.dg));view='home';await save();render()}return}
+ const v=t.closest('[data-v]');if(v){view=v.dataset.v;open=null;$('#search').value='';render()}
+ else if(c){open=c.dataset.s;$('#search').value='';render()}
+ else if(t.id==='logo'){view='home';open=null;render()}
+ else if(t.id==='me')chooser();
+ else if(t.id==='add')showForm();
+ else if(t.id==='edit')showForm(s);
+ else if(t.id==='more'){const f=await api.pick();if(f.length)add(s,f,'')}
+ else if(t.id==='ng')ask('Neues Genre','<input id="gn">',async()=>{const g=$('#gn').value.trim();if(g&&!db.genres.includes(g))db.genres.push(g);await save();render()});
+ else if(t.id==='ren')ask('App umbenennen',`<input id="an" value="${esc(db.name)}">`,async()=>{db.name=$('#an').value.trim()||db.name;await save();render()});
+ else if(t.id==='fold'){if(confirm('Aktuell: '+folder+'\nNeuen Ordner wählen (z. B. in iCloud Drive)?')&&await api.folder()){busy('');location.reload()}}
+ else if(d.dub)dubs(s,s.episodes.find(e=>e.id===d.dub));
+ else if(d.play)play(s,s.episodes.find(e=>e.id===d.play));
+ else if(t.id==='del'&&confirm('Mit allen Folgen löschen?')){await api.remove(s.episodes.flatMap(files));db.shows=db.shows.filter(x=>x!==s);open=null;await save();render()}
+ else if(d.x&&confirm('Folge entfernen?')){const e=s.episodes.find(e=>e.id===d.x);await api.remove(files(e));s.episodes=s.episodes.filter(x=>x!==e);await save();render()}});
+$('main').addEventListener('change',async ev=>{const row=ev.target.closest('.ep');if(!row)return;const e=db.shows.find(s=>s.id===open).episodes.find(e=>e.id===row.dataset.id);if(ev.target.matches('.t'))e.title=ev.target.value;else e.number=+ev.target.value;await save()});
+$('#search').oninput=()=>{open=null;render()};
+ondragover=e=>e.preventDefault();ondrop=e=>{e.preventDefault();const s=db.shows.find(s=>s.id===open),f=[...e.dataTransfer.files].map(api.path);if(s&&me)add(s,f,'');else alert('Öffne zuerst eine Serie und zieh die Dateien dann hinein.')};
+start();
+</script>

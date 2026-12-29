@@ -1,0 +1,8 @@
+{
+ "name": "dinners-anime", "version": "1.0.0", "main": "main.js", "author": "me", "description": "Eigener Anime-Streamingdienst",
+ "scripts": { "start": "electron .", "dist": "electron-builder --mac --publish never" },
+ "dependencies": { "ffmpeg-static": "5.2.0", "node-unrar-js": "2.0.2", "extract-zip": "2.0.1" },
+ "devDependencies": { "electron": "33.2.0", "electron-builder": "25.1.8" },
+ "build": { "appId": "de.dinners.anime", "productName": "Dinners Anime", "files": ["*.js","index.html"],
+  "asarUnpack": ["node_modules/ffmpeg-static/**"], "mac": { "target": "dmg", "identity": null, "category": "public.app-category.video" } }
+}
